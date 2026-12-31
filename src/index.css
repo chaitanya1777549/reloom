@@ -1,0 +1,276 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-forest: #102C24;
+  --color-forest-deep: #091B16;
+  --color-emerald: #174B37;
+  --color-emerald-bright: #1F6B4E;
+  --color-lime: #B5F36B;
+  --color-lime-dim: #92D448;
+  --color-mint: #E9F0E7;
+  --color-ivory: #F7F5EF;
+  --color-ivory-warm: #EFECE3;
+  --color-charcoal: #202923;
+  --color-muted: #56645C;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-ivory);
+    color: var(--color-charcoal);
+    scroll-behavior: smooth;
+  }
+
+  section[id] {
+    scroll-margin-top: 84px;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid #B5F36B;
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle architectural dot/grid background for editorial light sections */
+.bg-eco-grid {
+  background-image:
+    linear-gradient(to right, rgba(16, 44, 36, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 44, 36, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Subtle emerald grid for dark spatial sections */
+.bg-forest-grid {
+  background-image:
+    linear-gradient(to right, rgba(181, 243, 107, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(181, 243, 107, 0.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* Restrained frosted glass surfaces */
+.glass-dark {
+  background: rgba(16, 44, 36, 0.58);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(181, 243, 107, 0.14);
+}
+
+.glass-light {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(16, 44, 36, 0.08);
+}
+
+/* Soft ambient eco glow */
+.glow-lime {
+  box-shadow: 0 0 0 1px rgba(181, 243, 107, 0.28), 0 14px 40px -12px rgba(181, 243, 107, 0.35);
+}
+
+.glow-forest {
+  box-shadow: 0 24px 60px -24px rgba(16, 44, 36, 0.35), 0 2px 10px -4px rgba(16, 44, 36, 0.08);
+}
+
+/* Floating ambient keyframes */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(1.5deg); }
+}
+
+@keyframes floatReverse {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(9px) rotate(-1.5deg); }
+}
+
+@keyframes shimmerSweep {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+@keyframes pulseRing {
+  0% { transform: scale(0.92); opacity: 0.75; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes marqueeScroll {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-marquee {
+  animation: marqueeScroll 32s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Ultra-subtle film grain over obsidian-emerald spatial sections */
+.eco-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+.animate-float-slow {
+  animation: floatSlow 6.5s ease-in-out infinite;
+}
+
+.animate-float-reverse {
+  animation: floatReverse 7.5s ease-in-out infinite;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Button specular light sweep on hover */
+.btn-magnetic {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, background-color 0.2s ease;
+}
+
+.btn-magnetic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.btn-magnetic:hover::after {
+  animation: shimmerSweep 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-magnetic:hover {
+  transform: translateY(-2px);
+}
+
+.btn-magnetic:active {
+  transform: translateY(0px) scale(0.985);
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: #EFECE3;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #174B37;
+  border-radius: 999px;
+  border: 2px solid #EFECE3;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #102C24;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-float-slow,
+  .animate-float-reverse,
+  .animate-pulse-ring,
+  .animate-marquee {
+    animation: none !important;
+  }
+  .btn-magnetic::after {
+    display: none;
+  }
+}
+
+/* Printable Pickup Slip isolation — strictly 1 page, zero fixed repetition */
+@media print {
+  @page {
+    margin: 12mm;
+    size: auto;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-slip-overlay,
+  .print-certificate-overlay {
+    position: static !important;
+    inset: auto !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  #printable-pickup-slip {
+    position: static !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 460px !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #102C24 !important;
+    box-shadow: none !important;
+    border: 2px solid #102C24 !important;
+    border-radius: 20px !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  #printable-certificate {
+    position: static !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 720px !important;
+    height: auto !important;
+    background: #F7F5EF !important;
+    color: #102C24 !important;
+    box-shadow: none !important;
+    border: 2px solid #102C24 !important;
+    border-radius: 20px !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
