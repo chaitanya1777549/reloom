@@ -65,7 +65,7 @@ export function Footer({ collectorActive }: { collectorActive: boolean }) {
               </p>
               <p className="mt-1">ANITS — Dept. of Computer Science &amp; Data Science</p>
               <p className="mt-2 text-[#E9F0E7]/65">
-                Jankala Chaitanya · Samudrala Gnaneswar · Gadipilli Sravanthi
+                Jankala Chaitanya · Gadipilli Sravanthi
               </p>
             </div>
             {!collectorActive && (

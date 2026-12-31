@@ -2,7 +2,7 @@
 
 > **Waste Less. Live Better. Build Tomorrow.**  
 > Built for **SPIRIT 2027 · Vibe Coding (ANITS — Dept. of CSD)** · Problem Statement **`PS064`**  
-> **Team `VC016` FORCE:** Jankala Chaitanya · Samudrala Gnaneswar · Gadipilli Sravanthi
+> **Team `VC016` FORCE:** Jankala Chaitanya · Gadipilli Sravanthi
 
 RELOOM is an eco-luxury, 3D-interactive community recycling platform tailored for **Visakhapatnam** neighborhoods (`Sangivalasa`, `Bheemunipatnam`, `Tagarapuvalasa`, `Madhurawada`, `Rushikonda`, `Yendada`, `MVP Colony`, `Seethammadhara`). It enforces real **Postgres RLS privacy**, separates **Resident** and **Collector** workspaces, generates scannable **QR deep-links & Verified Green Impact Certificates**, and computes all environmental analytics live from **Supabase Postgres**.
 
