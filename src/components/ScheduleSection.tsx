@@ -23,16 +23,16 @@ import {
   type TimeWindow,
 } from '../types/reloom'
 import { estimateCo2Kg, formatShortDate } from '../lib/analytics'
+import {
+  getMaxPickupDateIso,
+  getTodayIso,
+  validateScheduleField,
+  validateScheduleForm,
+  type ScheduleFieldErrors,
+  type ScheduleValidationValues,
+} from '../lib/validation'
 import { MaterialBadge, MaterialGlyph, ReloomLogo } from './MaterialIcon'
 import { TiltCard } from './TiltCard'
-
-function getTodayIso(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
 
 export function ScheduleSection({
   routes,
@@ -48,20 +48,38 @@ export function ScheduleSection({
   onJumpToTrack: (id: string) => void
 }) {
   const today = useMemo(() => getTodayIso(), [])
+  const maxDate = useMemo(() => getMaxPickupDateIso(90), [])
   const [userName, setUserName] = useState('')
   const [material, setMaterial] = useState<MaterialType>('Plastic')
-  const [weight, setWeight] = useState('8.5')
+  const [weight, setWeight] = useState('')
   const [locality, setLocality] = useState(routes[0]?.locality || 'Sangivalasa')
   const [landmark, setLandmark] = useState('')
   const [pickupDate, setPickupDate] = useState(today)
   const [timeWindow, setTimeWindow] = useState<TimeWindow>(TIME_WINDOWS[0])
   const [note, setNote] = useState('')
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<ScheduleFieldErrors>({})
+  const [touched, setTouched] = useState<Partial<Record<keyof ScheduleValidationValues, boolean>>>({})
+  const [submitAttempted, setSubmitAttempted] = useState(false)
   const [createdReceipt, setCreatedReceipt] = useState<RecyclableListing | null>(null)
 
+  const validLocalities = useMemo(() => routes.map((r) => r.locality), [routes])
   const effectiveLocality = routes.some((r) => r.locality === locality)
     ? locality
     : routes[0]?.locality || 'Sangivalasa'
+
+  const formValues: ScheduleValidationValues = useMemo(
+    () => ({
+      userName,
+      material,
+      weight,
+      locality: effectiveLocality,
+      landmark,
+      pickupDate,
+      timeWindow,
+      note,
+    }),
+    [userName, material, weight, effectiveLocality, landmark, pickupDate, timeWindow, note]
+  )
 
   const activeRoute = routes.find((r) => r.locality === effectiveLocality)
   const numericWeight = Number.parseFloat(weight)
@@ -69,31 +87,67 @@ export function ScheduleSection({
   const previewCo2 = estimateCo2Kg(material, previewWeight)
   const matMeta = MATERIAL_META[material]
 
-  const validate = (): boolean => {
-    const nextErrors: Record<string, string> = {}
-    if (userName.trim().length < 2) {
-      nextErrors.userName = 'Please enter a resident or household name (min 2 characters).'
+  const runFieldValidation = (
+    field: keyof ScheduleValidationValues,
+    override?: Partial<ScheduleValidationValues>
+  ) => {
+    const nextValues = { ...formValues, ...override }
+    const msg = validateScheduleField(field, nextValues, validLocalities)
+    setErrors((prev) => {
+      const next = { ...prev }
+      if (msg) next[field] = msg
+      else delete next[field]
+      return next
+    })
+  }
+
+  const markTouchedAndValidate = (
+    field: keyof ScheduleValidationValues,
+    override?: Partial<ScheduleValidationValues>
+  ) => {
+    setTouched((prev) => ({ ...prev, [field]: true }))
+    runFieldValidation(field, override)
+  }
+
+  const errorCount = Object.keys(errors).length
+
+  const focusFirstError = (nextErrors: ScheduleFieldErrors) => {
+    const order: Array<[keyof ScheduleValidationValues, string]> = [
+      ['userName', 'reloom-user-name'],
+      ['weight', 'reloom-weight'],
+      ['locality', 'reloom-locality'],
+      ['landmark', 'reloom-landmark'],
+      ['pickupDate', 'reloom-date'],
+      ['note', 'reloom-note'],
+    ]
+    for (const [key, domId] of order) {
+      if (nextErrors[key]) {
+        document.getElementById(domId)?.focus()
+        break
+      }
     }
-    if (!Number.isFinite(numericWeight) || numericWeight <= 0) {
-      nextErrors.weight = 'Enter a positive numeric weight in kilograms.'
-    } else if (numericWeight > 1000) {
-      nextErrors.weight = 'For batches above 1,000 kg, please split into separate pickups.'
-    }
-    if (!effectiveLocality) {
-      nextErrors.locality = 'Select a Visakhapatnam neighborhood.'
-    }
-    if (!pickupDate) {
-      nextErrors.pickupDate = 'Choose a preferred pickup date.'
-    } else if (pickupDate < today) {
-      nextErrors.pickupDate = 'Pickup date cannot be in the past.'
-    }
-    setErrors(nextErrors)
-    return Object.keys(nextErrors).length === 0
   }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!validate()) return
+    setSubmitAttempted(true)
+    setTouched({
+      userName: true,
+      material: true,
+      weight: true,
+      locality: true,
+      landmark: true,
+      pickupDate: true,
+      timeWindow: true,
+      note: true,
+    })
+
+    const nextErrors = validateScheduleForm(formValues, validLocalities)
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) {
+      focusFirstError(nextErrors)
+      return
+    }
 
     const created = await onCreateListing({
       user_name: userName.trim(),
@@ -109,10 +163,23 @@ export function ScheduleSection({
     if (created) {
       setCreatedReceipt(created)
       setUserName('')
+      setWeight('')
       setLandmark('')
       setNote('')
       setErrors({})
+      setTouched({})
+      setSubmitAttempted(false)
     }
+  }
+
+  const fieldRingClass = (field: keyof ScheduleValidationValues) => {
+    if (errors[field]) {
+      return 'border-rose-400 bg-rose-50/50 focus:border-rose-500 focus:ring-rose-200'
+    }
+    if (touched[field] && String(formValues[field]).trim() !== '') {
+      return 'border-emerald-500/60 bg-white focus:border-[#174B37] focus:ring-[#B5F36B]/55'
+    }
+    return 'border-[#102C24]/14 bg-[#F7F5EF]/60 focus:border-[#174B37] focus:bg-white focus:ring-[#B5F36B]/55'
   }
 
   return (
@@ -154,6 +221,19 @@ export function ScheduleSection({
             noValidate
             className="rounded-3xl border border-[#102C24]/10 bg-white p-6 shadow-[0_24px_60px_-28px_rgba(16,44,36,0.28)] sm:p-8 lg:col-span-7"
           >
+            {submitAttempted && errorCount > 0 && (
+              <div
+                role="alert"
+                className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <span>
+                  Please fix <strong>{errorCount}</strong>{' '}
+                  {errorCount === 1 ? 'highlighted field' : 'highlighted fields'} before submitting
+                  your collection request.
+                </span>
+              </div>
+            )}
             {createdReceipt && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.96 }}
@@ -250,23 +330,36 @@ export function ScheduleSection({
                 >
                   2. Resident / Household Name *
                 </label>
-                <input
-                  id="reloom-user-name"
-                  type="text"
-                  value={userName}
-                  onChange={(e) => {
-                    setUserName(e.target.value)
-                    if (errors.userName) setErrors((p) => ({ ...p, userName: '' }))
-                  }}
-                  placeholder="e.g., Block B Rep / S. Rao"
-                  className={`mt-1.5 w-full rounded-2xl border px-4 py-2.5 text-sm text-[#102C24] transition focus:outline-none focus:ring-2 focus:ring-[#B5F36B]/55 ${
-                    errors.userName
-                      ? 'border-rose-400 bg-rose-50/40'
-                      : 'border-[#102C24]/14 bg-[#F7F5EF]/60 focus:border-[#174B37] focus:bg-white'
-                  }`}
-                />
+                <div className="relative mt-1.5">
+                  <input
+                    id="reloom-user-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    aria-invalid={Boolean(errors.userName)}
+                    aria-describedby={errors.userName ? 'err-user-name' : undefined}
+                    value={userName}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setUserName(val)
+                      if (touched.userName || submitAttempted) {
+                        runFieldValidation('userName', { userName: val })
+                      }
+                    }}
+                    onBlur={() => markTouchedAndValidate('userName')}
+                    placeholder="e.g., Block B Rep / S. Rao"
+                    className={`w-full rounded-2xl border px-4 py-2.5 pr-9 text-sm text-[#102C24] transition focus:outline-none focus:ring-2 ${fieldRingClass('userName')}`}
+                  />
+                  {touched.userName && !errors.userName && userName.trim().length >= 2 && (
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-emerald-600"
+                    />
+                  )}
+                </div>
                 {errors.userName && (
-                  <p className="mt-1.5 flex items-center gap-1 text-xs text-rose-600">
+                  <p id="err-user-name" role="alert" className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                     {errors.userName}
                   </p>
@@ -280,24 +373,35 @@ export function ScheduleSection({
                 >
                   3. Estimated Weight (kg) *
                 </label>
-                <input
-                  id="reloom-weight"
-                  type="number"
-                  min="0.5"
-                  max="1000"
-                  step="0.5"
-                  value={weight}
-                  onChange={(e) => {
-                    setWeight(e.target.value)
-                    if (errors.weight) setErrors((p) => ({ ...p, weight: '' }))
-                  }}
-                  placeholder="e.g., 12.5"
-                  className={`mt-1.5 w-full rounded-2xl border px-4 py-2.5 font-mono-tabular text-sm text-[#102C24] transition focus:outline-none focus:ring-2 focus:ring-[#B5F36B]/55 ${
-                    errors.weight
-                      ? 'border-rose-400 bg-rose-50/40'
-                      : 'border-[#102C24]/14 bg-[#F7F5EF]/60 focus:border-[#174B37] focus:bg-white'
-                  }`}
-                />
+                <div className="relative mt-1.5">
+                  <input
+                    id="reloom-weight"
+                    type="number"
+                    required
+                    min="0.5"
+                    max="1000"
+                    step="0.5"
+                    aria-invalid={Boolean(errors.weight)}
+                    aria-describedby={errors.weight ? 'err-weight' : undefined}
+                    value={weight}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setWeight(val)
+                      if (touched.weight || submitAttempted) {
+                        runFieldValidation('weight', { weight: val })
+                      }
+                    }}
+                    onBlur={() => markTouchedAndValidate('weight')}
+                    placeholder="0.5 – 1000 kg"
+                    className={`w-full rounded-2xl border px-4 py-2.5 pr-9 font-mono-tabular text-sm text-[#102C24] transition focus:outline-none focus:ring-2 ${fieldRingClass('weight')}`}
+                  />
+                  {touched.weight && !errors.weight && weight.trim() !== '' && (
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-emerald-600"
+                    />
+                  )}
+                </div>
                 <div className="mt-1.5 flex items-center gap-1.5">
                   {['2.5', '5', '10', '20'].map((preset) => (
                     <button
@@ -305,7 +409,7 @@ export function ScheduleSection({
                       type="button"
                       onClick={() => {
                         setWeight(preset)
-                        setErrors((p) => ({ ...p, weight: '' }))
+                        markTouchedAndValidate('weight', { weight: preset })
                       }}
                       className="rounded-lg bg-[#E9F0E7] px-2 py-0.5 font-mono-tabular text-[11px] font-semibold text-[#174B37] transition hover:bg-[#102C24] hover:text-[#B5F36B]"
                     >
@@ -314,7 +418,7 @@ export function ScheduleSection({
                   ))}
                 </div>
                 {errors.weight && (
-                  <p className="mt-1.5 flex items-center gap-1 text-xs text-rose-600">
+                  <p id="err-weight" role="alert" className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                     {errors.weight}
                   </p>
@@ -352,20 +456,40 @@ export function ScheduleSection({
               </div>
 
               <div>
-                <label
-                  htmlFor="reloom-landmark"
-                  className="text-xs font-bold uppercase tracking-wider text-[#174B37]"
-                >
-                  Landmark / Gate Note
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="reloom-landmark"
+                    className="text-xs font-bold uppercase tracking-wider text-[#174B37]"
+                  >
+                    Landmark / Gate Note
+                  </label>
+                  <span className={`font-mono-tabular text-[10px] ${landmark.length > 120 ? 'font-bold text-rose-600' : 'text-[#56645C]'}`}>
+                    {landmark.length}/120
+                  </span>
+                </div>
                 <input
                   id="reloom-landmark"
                   type="text"
+                  maxLength={125}
+                  aria-invalid={Boolean(errors.landmark)}
                   value={landmark}
-                  onChange={(e) => setLandmark(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setLandmark(val)
+                    if (touched.landmark || submitAttempted || val.length > 120) {
+                      runFieldValidation('landmark', { landmark: val })
+                    }
+                  }}
+                  onBlur={() => markTouchedAndValidate('landmark')}
                   placeholder="e.g., Near ANITS Main Gate"
-                  className="mt-1.5 w-full rounded-2xl border border-[#102C24]/14 bg-[#F7F5EF]/60 px-4 py-2.5 text-sm text-[#102C24] transition focus:border-[#174B37] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#B5F36B]/55"
+                  className={`mt-1.5 w-full rounded-2xl border px-4 py-2.5 text-sm text-[#102C24] transition focus:outline-none focus:ring-2 ${fieldRingClass('landmark')}`}
                 />
+                {errors.landmark && (
+                  <p role="alert" className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    {errors.landmark}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -381,20 +505,22 @@ export function ScheduleSection({
                 <input
                   id="reloom-date"
                   type="date"
+                  required
                   min={today}
+                  max={maxDate}
+                  aria-invalid={Boolean(errors.pickupDate)}
+                  aria-describedby={errors.pickupDate ? 'err-date' : undefined}
                   value={pickupDate}
                   onChange={(e) => {
-                    setPickupDate(e.target.value)
-                    if (errors.pickupDate) setErrors((p) => ({ ...p, pickupDate: '' }))
+                    const val = e.target.value
+                    setPickupDate(val)
+                    markTouchedAndValidate('pickupDate', { pickupDate: val })
                   }}
-                  className={`mt-1.5 w-full rounded-2xl border px-4 py-2.5 font-mono-tabular text-sm text-[#102C24] transition focus:outline-none focus:ring-2 focus:ring-[#B5F36B]/55 ${
-                    errors.pickupDate
-                      ? 'border-rose-400 bg-rose-50/40'
-                      : 'border-[#102C24]/14 bg-[#F7F5EF]/60 focus:border-[#174B37] focus:bg-white'
-                  }`}
+                  onBlur={() => markTouchedAndValidate('pickupDate')}
+                  className={`mt-1.5 w-full rounded-2xl border px-4 py-2.5 font-mono-tabular text-sm text-[#102C24] transition focus:outline-none focus:ring-2 ${fieldRingClass('pickupDate')}`}
                 />
                 {errors.pickupDate && (
-                  <p className="mt-1.5 flex items-center gap-1 text-xs text-rose-600">
+                  <p id="err-date" role="alert" className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                     {errors.pickupDate}
                   </p>
@@ -429,20 +555,40 @@ export function ScheduleSection({
 
             {/* Condition Note */}
             <div className="mt-5">
-              <label
-                htmlFor="reloom-note"
-                className="text-xs font-bold uppercase tracking-wider text-[#174B37]"
-              >
-                Segregation / Condition Note
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="reloom-note"
+                  className="text-xs font-bold uppercase tracking-wider text-[#174B37]"
+                >
+                  Segregation / Condition Note
+                </label>
+                <span className={`font-mono-tabular text-[10px] ${note.length > 300 ? 'font-bold text-rose-600' : 'text-[#56645C]'}`}>
+                  {note.length}/300
+                </span>
+              </div>
               <textarea
                 id="reloom-note"
                 rows={2}
+                maxLength={310}
+                aria-invalid={Boolean(errors.note)}
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value
+                  setNote(val)
+                  if (touched.note || submitAttempted || val.length > 300) {
+                    runFieldValidation('note', { note: val })
+                  }
+                }}
+                onBlur={() => markTouchedAndValidate('note')}
                 placeholder={`Optional — e.g., ${matMeta.prepTip}`}
-                className="mt-1.5 w-full resize-none rounded-2xl border border-[#102C24]/14 bg-[#F7F5EF]/60 px-4 py-2.5 text-sm text-[#102C24] transition focus:border-[#174B37] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#B5F36B]/55"
+                className={`mt-1.5 w-full resize-none rounded-2xl border px-4 py-2.5 text-sm text-[#102C24] transition focus:outline-none focus:ring-2 ${fieldRingClass('note')}`}
               />
+              {errors.note && (
+                <p role="alert" className="mt-1.5 flex items-center gap-1 text-xs font-medium text-rose-600">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  {errors.note}
+                </p>
+              )}
             </div>
 
             <button

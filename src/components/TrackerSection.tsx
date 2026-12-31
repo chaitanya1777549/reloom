@@ -30,6 +30,7 @@ import {
   type StatusEvent,
 } from '../types/reloom'
 import { formatDateTime, formatShortDate, type ComputedImpact } from '../lib/analytics'
+import { validateTrackingId } from '../lib/validation'
 import { MaterialBadge } from './MaterialIcon'
 import { TiltCard } from './TiltCard'
 import { PRIORITY_DISPATCH_THRESHOLD_KG } from './CorridorLeaderboard'
@@ -80,6 +81,7 @@ export function TrackerSection({
   const [tab, setTab] = useState<'tracker' | 'routes'>('tracker')
   const [queueFilter, setQueueFilter] = useState('')
   const [residentInput, setResidentInput] = useState('')
+  const [lookupFormatError, setLookupFormatError] = useState<string | null>(null)
 
   useEffect(() => {
     if (selectedId) setTab('tracker')
@@ -122,6 +124,12 @@ export function TrackerSection({
 
   const handleResidentLookup = async (e: FormEvent) => {
     e.preventDefault()
+    const formatErr = validateTrackingId(residentInput)
+    if (formatErr) {
+      setLookupFormatError(formatErr)
+      return
+    }
+    setLookupFormatError(null)
     await onLookupById(residentInput)
   }
 
@@ -268,15 +276,23 @@ export function TrackerSection({
                       QR slip. Other residents&apos; listings remain hidden.
                     </p>
 
-                    <form onSubmit={handleResidentLookup} className="mt-4 space-y-2.5">
+                    <form onSubmit={handleResidentLookup} noValidate className="mt-4 space-y-2.5">
                       <div className="relative">
                         <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#E9F0E7]/50" />
                         <input
                           type="text"
+                          aria-invalid={Boolean(lookupFormatError || trackedError)}
                           value={residentInput}
-                          onChange={(e) => setResidentInput(e.target.value.toUpperCase())}
+                          onChange={(e) => {
+                            setResidentInput(e.target.value.toUpperCase())
+                            if (lookupFormatError) setLookupFormatError(null)
+                          }}
                           placeholder="Enter ID (e.g. RLM-7F3K9Q)"
-                          className="w-full rounded-2xl border border-white/15 bg-black/30 py-2.5 pr-3 pl-9 font-mono-tabular text-xs tracking-wider text-white placeholder:text-[#E9F0E7]/45 focus:border-[#B5F36B] focus:outline-none"
+                          className={`w-full rounded-2xl border bg-black/30 py-2.5 pr-3 pl-9 font-mono-tabular text-xs tracking-wider text-white placeholder:text-[#E9F0E7]/45 focus:outline-none ${
+                            lookupFormatError || trackedError
+                              ? 'border-rose-400 focus:border-rose-400'
+                              : 'border-white/15 focus:border-[#B5F36B]'
+                          }`}
                         />
                       </div>
                       <button
@@ -295,10 +311,10 @@ export function TrackerSection({
                       </button>
                     </form>
 
-                    {trackedError && (
-                      <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+                    {(lookupFormatError || trackedError) && (
+                      <div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
                         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>{trackedError}</span>
+                        <span>{lookupFormatError || trackedError}</span>
                       </div>
                     )}
 

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import type { PickupRoute } from '../types/reloom'
+import { validateCollectorId } from '../lib/validation'
 
 export function CollectorAuthModal({
   open,
@@ -40,8 +41,9 @@ export function CollectorAuthModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const clean = collectorId.trim().toUpperCase()
-    if (!clean) {
-      setErrorMsg('Enter your assigned Collector ID.')
+    const formatErr = validateCollectorId(clean)
+    if (formatErr) {
+      setErrorMsg(formatErr)
       return
     }
     setErrorMsg(null)
@@ -109,7 +111,7 @@ export function CollectorAuthModal({
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4 bg-white p-6 text-[#202923]">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4 bg-white p-6 text-[#202923]">
             <div>
               <label
                 htmlFor="collector-locality"
@@ -152,6 +154,11 @@ export function CollectorAuthModal({
                   onChange={(e) => {
                     setCollectorId(e.target.value.toUpperCase())
                     if (errorMsg) setErrorMsg(null)
+                  }}
+                  onBlur={() => {
+                    if (collectorId.trim() !== '') {
+                      setErrorMsg(validateCollectorId(collectorId) ?? null)
+                    }
                   }}
                   placeholder="COL-VZG-XXX"
                   className={`w-full rounded-2xl border px-4 py-2.5 pr-11 font-mono-tabular text-sm tracking-wider text-[#102C24] transition focus:outline-none focus:ring-2 focus:ring-[#B5F36B]/55 ${

@@ -14,8 +14,15 @@ import { PickupSlipModal } from './components/PickupSlipModal'
 import { CertificateModal } from './components/CertificateModal'
 import { CompareModal } from './components/CompareModal'
 import { CollectorAuthModal } from './components/CollectorAuthModal'
+import { DedicatedTrackView } from './components/DedicatedTrackView'
 import { ToastContainer } from './components/ToastContainer'
 import type { PickupStatus, RecyclableListing, StatusEvent } from './types/reloom'
+
+function readTrackParam(): string | null {
+  if (typeof window === 'undefined') return null
+  const val = new URLSearchParams(window.location.search).get('track')?.trim().toUpperCase()
+  return val || null
+}
 
 export default function App() {
   const {
@@ -47,7 +54,8 @@ export default function App() {
   } = useReloomData()
 
   const [authModalOpen, setAuthModalOpen] = useState(false)
-  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(null)
+  const [directTrackId, setDirectTrackId] = useState<string | null>(() => readTrackParam())
+  const [selectedTrackId, setSelectedTrackId] = useState<string | null>(() => readTrackParam())
   const [slipListing, setSlipListing] = useState<RecyclableListing | null>(null)
   const [certState, setCertState] = useState<{
     listing: RecyclableListing
@@ -58,23 +66,22 @@ export default function App() {
   const [sparkKey, setSparkKey] = useState(0)
   const deepLinkHandled = useRef(false)
 
-  // Deep-link QR Scan-to-Track support: /?track=RLM-XXXXXX
+  // Instant QR Scan-to-Track: immediately fetch the listing from Postgres without waiting for full page
   useEffect(() => {
-    if (deepLinkHandled.current || loading) return
-    const params = new URLSearchParams(window.location.search)
-    const trackParam = params.get('track')?.trim().toUpperCase()
-    if (trackParam) {
-      deepLinkHandled.current = true
-      setSelectedTrackId(trackParam)
-      void trackListingById(trackParam).then((found) => {
-        if (found) {
-          window.setTimeout(() => {
-            document.getElementById('tracker')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-          }, 200)
-        }
-      })
+    if (!directTrackId || deepLinkHandled.current) return
+    deepLinkHandled.current = true
+    void trackListingById(directTrackId)
+  }, [directTrackId, trackListingById])
+
+  const handleExitDirectTrack = () => {
+    setDirectTrackId(null)
+    if (window.location.search.includes('track=')) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('track')
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash)
     }
-  }, [loading, trackListingById])
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   const compareListings = useMemo(
     () =>
@@ -126,6 +133,46 @@ export default function App() {
   const certRoute = certState
     ? routes.find((r) => r.locality === certState.listing.locality)
     : undefined
+
+  // Dedicated standalone QR Scan-to-Track View (never lands on Hero or asks for ID!)
+  if (directTrackId) {
+    const directRoute = trackedListing
+      ? routes.find((r) => r.locality === trackedListing.locality)
+      : undefined
+
+    return (
+      <div className="min-h-screen bg-[#0B2019] text-white print:min-h-0 print:bg-white">
+        <DedicatedTrackView
+          requestedId={directTrackId}
+          listing={trackedListing}
+          events={trackedEvents}
+          route={directRoute}
+          error={trackedError}
+          busy={trackingBusy}
+          lastSyncedAt={lastSyncedAt}
+          onRefresh={() => void trackListingById(directTrackId)}
+          onOpenSlip={(listing) => setSlipListing(listing)}
+          onOpenCertificate={(listing, events) => setCertState({ listing, events })}
+          onExitToHome={handleExitDirectTrack}
+        />
+
+        <PickupSlipModal
+          listing={slipListing}
+          route={slipRoute}
+          onClose={() => setSlipListing(null)}
+        />
+
+        <CertificateModal
+          listing={certState?.listing ?? null}
+          route={certRoute}
+          events={certState?.events ?? []}
+          onClose={() => setCertState(null)}
+        />
+
+        <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-[#F7F5EF] text-[#202923] print:min-h-0 print:bg-white">
